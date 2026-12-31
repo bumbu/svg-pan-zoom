@@ -652,10 +652,9 @@ SvgPanZoom.prototype.resize = function() {
   viewport.options.height = this.height;
   viewport.processCTM();
 
-  // Reposition control icons by re-enabling them
+  // Keep the focused button in the document while repositioning the controls.
   if (this.options.controlIconsEnabled) {
-    this.getPublicInstance().disableControlIcons();
-    this.getPublicInstance().enableControlIcons();
+    ControlIcons.updatePosition(this);
   }
 };
 

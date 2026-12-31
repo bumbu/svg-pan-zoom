@@ -130,6 +130,76 @@ test("disable and enable controls via API", function() {
   equal(instance.isControlIconsEnabled(), false);
 });
 
+function sendKey(target, type, key, ctrlKey) {
+  var event = document.createEvent("Event");
+  event.initEvent(type, true, true);
+  event.key = key;
+  event.ctrlKey = !!ctrlKey;
+  return target.dispatchEvent(event);
+}
+
+test("controls are named buttons in tab order", function() {
+  instance = initSvgPanZoom({ controlIconsEnabled: true });
+  var controls = document.getElementById("svg-pan-zoom-controls").childNodes;
+  ["Zoom in", "Reset zoom and pan", "Zoom out"].forEach(function(label, i) {
+    equal(controls[i].getAttribute("role"), "button");
+    equal(controls[i].getAttribute("tabindex"), "0");
+    equal(controls[i].getAttribute("aria-label"), label);
+  });
+});
+
+test("Enter and Space activate the focused control once", function() {
+  instance = initSvgPanZoom({ controlIconsEnabled: true });
+  var zoomIn = document.getElementById("svg-pan-zoom-zoom-in"),
+    zoomOut = document.getElementById("svg-pan-zoom-zoom-out"),
+    reset = document.getElementById("svg-pan-zoom-reset-pan-zoom"),
+    initialPan = instance.getPan();
+
+  equal(sendKey(zoomIn, "keydown", "Enter"), false);
+  close(instance.getZoom(), 1.1);
+  equal(sendKey(zoomOut, "keydown", " "), false);
+  close(instance.getZoom(), 1.1);
+  sendKey(zoomOut, "keyup", " ");
+  close(instance.getZoom(), 1);
+
+  instance.zoom(2).panBy({ x: 15, y: 25 });
+  sendKey(reset, "keydown", "Enter");
+  close(instance.getZoom(), 1);
+  deepEqual(instance.getPan(), initialPan);
+});
+
+test("arrow keys pan only from controls while panning is enabled", function() {
+  instance = initSvgPanZoom({ controlIconsEnabled: true });
+  var control = document.getElementById("svg-pan-zoom-zoom-in"),
+    initial = instance.getPan();
+
+  equal(
+    sendKey(document.querySelector(svgSelector), "keydown", "ArrowLeft"),
+    true
+  );
+  equal(sendKey(control, "keydown", "ArrowLeft", true), true);
+  equal(sendKey(control, "keydown", "Tab"), true);
+  instance.disablePan();
+  equal(sendKey(control, "keydown", "ArrowLeft"), true);
+  deepEqual(instance.getPan(), initial);
+
+  instance.enablePan();
+  equal(sendKey(control, "keydown", "ArrowRight"), false);
+  ok(instance.getPan().x < initial.x);
+  sendKey(control, "keydown", "ArrowDown");
+  ok(instance.getPan().y < initial.y);
+  sendKey(control, "keydown", "ArrowLeft");
+  sendKey(control, "keydown", "ArrowUp");
+  deepEqual(instance.getPan(), initial);
+});
+
+test("resize keeps the current control in the document", function() {
+  instance = initSvgPanZoom({ controlIconsEnabled: true });
+  var button = document.getElementById("svg-pan-zoom-zoom-in");
+  instance.resize();
+  strictEqual(document.getElementById("svg-pan-zoom-zoom-in"), button);
+});
+
 /**
  * Double click zoom state (enabled, disabled)
  */
