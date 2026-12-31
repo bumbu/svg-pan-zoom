@@ -1,5 +1,63 @@
 var SvgUtils = require("./svg-utilities");
 
+// Older browsers use key codes or legacy names such as "Left" and "Spacebar".
+var legacyKeys = {
+  13: "Enter",
+  32: " ",
+  37: "ArrowLeft",
+  38: "ArrowUp",
+  39: "ArrowRight",
+  40: "ArrowDown"
+};
+
+function controlKey(event) {
+  return legacyKeys[event.keyCode] || event.key;
+}
+
+function ignoreKey(event) {
+  return (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.isComposing
+  );
+}
+
+function bindButton(button, label, activate) {
+  button.setAttribute("class", "svg-pan-zoom-control");
+  button.setAttribute("role", "button");
+  button.setAttribute("aria-label", label);
+  button.setAttribute("tabindex", "0");
+  button.setAttribute("focusable", "true");
+  button.addEventListener("click", activate, false);
+  button.addEventListener("touchstart", activate, false);
+
+  // Like a native button, activate on Enter press or Space release.
+  var spacePressed = false;
+  button.addEventListener("keydown", function(event) {
+    if (ignoreKey(event)) return;
+    var key = controlKey(event);
+    if (key === "Enter") {
+      event.preventDefault();
+      if (!event.repeat) activate();
+    } else if (key === " ") {
+      event.preventDefault();
+      spacePressed = true;
+    }
+  });
+  button.addEventListener("keyup", function(event) {
+    if (controlKey(event) !== " ") return;
+    var pressed = spacePressed;
+    spacePressed = false;
+    if (pressed && !ignoreKey(event)) activate();
+  });
+  button.addEventListener("blur", function() {
+    spacePressed = false;
+  });
+}
+
 module.exports = {
   enable: function(instance) {
     // Select (and create if necessary) defs
@@ -16,22 +74,36 @@ module.exports = {
       style.setAttribute("id", "svg-pan-zoom-controls-styles");
       style.setAttribute("type", "text/css");
       style.textContent =
-        ".svg-pan-zoom-control { cursor: pointer; fill: black; fill-opacity: 0.333; } .svg-pan-zoom-control:hover { fill-opacity: 0.8; } .svg-pan-zoom-control-background { fill: white; fill-opacity: 0.5; } .svg-pan-zoom-control-background { fill-opacity: 0.8; }";
+        ".svg-pan-zoom-control { cursor: pointer; fill: black; fill-opacity: 0.333; }" +
+        ".svg-pan-zoom-control:hover { fill-opacity: 0.8; }" +
+        ".svg-pan-zoom-control-background { fill: white; fill-opacity: 0.8; }" +
+        ".svg-pan-zoom-control:focus { fill-opacity: 1; }" +
+        ".svg-pan-zoom-control:focus > .svg-pan-zoom-control-background { fill-opacity: 1; stroke: #005fcc; stroke-width: 5; vector-effect: non-scaling-stroke; }";
       defs.appendChild(style);
     }
 
     // Zoom Group
     var zoomGroup = document.createElementNS(SvgUtils.svgNS, "g");
     zoomGroup.setAttribute("id", "svg-pan-zoom-controls");
-    zoomGroup.setAttribute(
-      "transform",
-      "translate(" +
-        (instance.width - 70) +
-        " " +
-        (instance.height - 76) +
-        ") scale(0.75)"
-    );
     zoomGroup.setAttribute("class", "svg-pan-zoom-control");
+
+    // Move the view by one tenth of its size, only while a control has focus.
+    zoomGroup.addEventListener("keydown", function(event) {
+      if (ignoreKey(event) || !instance.options.panEnabled) return;
+      var key = controlKey(event),
+        x = instance.width / 10,
+        y = instance.height / 10;
+      var directions = {
+        ArrowLeft: { x: x, y: 0 },
+        ArrowRight: { x: -x, y: 0 },
+        ArrowUp: { x: 0, y: y },
+        ArrowDown: { x: 0, y: -y }
+      };
+      if (Object.prototype.hasOwnProperty.call(directions, key)) {
+        event.preventDefault();
+        instance.panBy(directions[key]);
+      }
+    });
 
     // Control elements
     zoomGroup.appendChild(this._createZoomIn(instance));
@@ -43,27 +115,27 @@ module.exports = {
 
     // Cache control instance
     instance.controlIcons = zoomGroup;
+    this.updatePosition(instance);
+  },
+
+  updatePosition: function(instance) {
+    instance.controlIcons.setAttribute(
+      "transform",
+      "translate(" +
+        (instance.width - 70) +
+        " " +
+        (instance.height - 76) +
+        ") scale(0.75)"
+    );
   },
 
   _createZoomIn: function(instance) {
     var zoomIn = document.createElementNS(SvgUtils.svgNS, "g");
     zoomIn.setAttribute("id", "svg-pan-zoom-zoom-in");
     zoomIn.setAttribute("transform", "translate(30.5 5) scale(0.015)");
-    zoomIn.setAttribute("class", "svg-pan-zoom-control");
-    zoomIn.addEventListener(
-      "click",
-      function() {
-        instance.getPublicInstance().zoomIn();
-      },
-      false
-    );
-    zoomIn.addEventListener(
-      "touchstart",
-      function() {
-        instance.getPublicInstance().zoomIn();
-      },
-      false
-    );
+    bindButton(zoomIn, "Zoom in", function() {
+      instance.getPublicInstance().zoomIn();
+    });
 
     var zoomInBackground = document.createElementNS(SvgUtils.svgNS, "rect"); // TODO change these background space fillers to rounded rectangles so they look prettier
     zoomInBackground.setAttribute("x", "0");
@@ -89,21 +161,9 @@ module.exports = {
     var resetPanZoomControl = document.createElementNS(SvgUtils.svgNS, "g");
     resetPanZoomControl.setAttribute("id", "svg-pan-zoom-reset-pan-zoom");
     resetPanZoomControl.setAttribute("transform", "translate(5 35) scale(0.4)");
-    resetPanZoomControl.setAttribute("class", "svg-pan-zoom-control");
-    resetPanZoomControl.addEventListener(
-      "click",
-      function() {
-        instance.getPublicInstance().reset();
-      },
-      false
-    );
-    resetPanZoomControl.addEventListener(
-      "touchstart",
-      function() {
-        instance.getPublicInstance().reset();
-      },
-      false
-    );
+    bindButton(resetPanZoomControl, "Reset zoom and pan", function() {
+      instance.getPublicInstance().reset();
+    });
 
     var resetPanZoomControlBackground = document.createElementNS(
       SvgUtils.svgNS,
@@ -155,21 +215,9 @@ module.exports = {
     var zoomOut = document.createElementNS(SvgUtils.svgNS, "g");
     zoomOut.setAttribute("id", "svg-pan-zoom-zoom-out");
     zoomOut.setAttribute("transform", "translate(30.5 70) scale(0.015)");
-    zoomOut.setAttribute("class", "svg-pan-zoom-control");
-    zoomOut.addEventListener(
-      "click",
-      function() {
-        instance.getPublicInstance().zoomOut();
-      },
-      false
-    );
-    zoomOut.addEventListener(
-      "touchstart",
-      function() {
-        instance.getPublicInstance().zoomOut();
-      },
-      false
-    );
+    bindButton(zoomOut, "Zoom out", function() {
+      instance.getPublicInstance().zoomOut();
+    });
 
     var zoomOutBackground = document.createElementNS(SvgUtils.svgNS, "rect"); // TODO change these background space fillers to rounded rectangles so they look prettier
     zoomOutBackground.setAttribute("x", "0");

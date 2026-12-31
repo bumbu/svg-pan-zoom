@@ -163,6 +163,8 @@ You can alter panning on X and Y axes by providing alternative values through re
 
 `panEnabled` and `zoomEnabled` are related only to user interaction. If any of this options are disabled - you still can zoom and pan via API.
 
+With `controlIconsEnabled: true`, use Tab or Shift+Tab to focus Zoom in, Reset zoom and pan, or Zoom out. Press Enter or Space to activate the focused button. While a button has focus and panning is enabled, the arrow keys move the view by 10% of its width or height.
+
 `fit` takes precedence over `contain`. So if you set `fit: true` then `contain`'s value doesn't matter.
 
 Embedding remote files
